@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { applyManual, dueGames, readEvent, update, write } from "./update.mjs";
+import { applyManual, dueGames, readEvent, searchPath, update, write } from "./update.mjs";
 
 const text = readFileSync(new URL("../data/season.json", import.meta.url), "utf8");
 const season = () => ({ prevEnd: "2026-11-08", open: "2027-03-20", checked: "2027-03-20", games: [{ d: "2027-03-25", o: "NC", h: 1, v: "광주", s: "18:30" }, { d: "2027-03-26", o: "두산", h: 0, v: "잠실", s: "18:30" }] });
@@ -15,13 +15,22 @@ test("일정 파일: 135경기, 날짜 중복 없음, 저장 모양 유지", () 
   assert.equal(s.games[0].d, s.open);
   assert.equal(write(s), text);
 });
-test("원정 경기는 상대 팀으로 조회하고 기아 점수를 앞에 둔다", async () => {
+test("원정 경기는 상대 팀을 앞에 두고 조회하고 기아 점수를 앞에 둔다", async () => {
   const s = season(), asked = [];
   s.games[0].k = 1; s.games[0].p = 0;
-  await update(s, at("2027-03-26T21:35"), async u => (asked.push(u), { results: [event("2027-03-26", "139822", "139824", "2", "7")] }));
+  await update(s, at("2027-03-26T21:35"), async u => (asked.push(u), { event: [event("2027-03-26", "139822", "139824", "2", "7")] }));
   assert.equal(asked.length, 1);
-  assert.match(asked[0], /eventslast\.php\?id=139822$/);
+  assert.match(asked[0], /searchevents\.php\?e=Doosan_Bears_vs_Kia_Tigers&d=2027-03-26&t=\d+$/);
   assert.deepEqual([s.games[1].k, s.games[1].p], [7, 2]);
+});
+test("모든 경기의 조회 주소에 팀 이름이 들어 있다", () => {
+  for (const g of JSON.parse(text).games) assert.match(searchPath(g), /^searchevents\.php\?e=[A-Za-z_]+_vs_[A-Za-z_]+&d=2027-\d\d-\d\d$/);
+  assert.ok(JSON.parse(text).games.every(g => !searchPath(g).includes("undefined")));
+});
+test("30분마다 다른 주소로 물어 예전 답을 다시 받지 않는다", async () => {
+  const s = season(), asked = []; s.games.shift();
+  for (const time of ["19:07", "19:37", "20:07"]) await update(s, at("2027-03-26T" + time), async u => (asked.push(u), { event: null }));
+  assert.equal(new Set(asked).size, 3);
 });
 test("어제 결과를 오늘 결과로 쓰지 않는다", () => {
   assert.equal(readEvent([event("2027-03-25", "139822", "139824", "2", "7")], season().games[1]), null);
@@ -33,8 +42,8 @@ test("점수가 비었으면 결과가 아니다. 0점은 결과다", () => {
 });
 test("취소 경기는 늦은 시각에만 추가 조회한다", async () => {
   const s = season(); s.games.shift();
-  assert.equal(await update(s, at("2027-03-26T22:35"), async () => ({ results: null, events: null })), 1);
-  const calls = await update(s, at("2027-03-26T23:35"), async u => u.includes("eventsday") ? { events: [event("2027-03-26", "139822", "139824", null, null, { strStatus: "POST", strPostponed: "yes" })] } : { results: null });
+  assert.equal(await update(s, at("2027-03-26T22:35"), async () => ({ event: null, events: null })), 1);
+  const calls = await update(s, at("2027-03-26T23:35"), async u => u.includes("eventsday") ? { events: [event("2027-03-26", "139822", "139824", null, null, { strStatus: "POST", strPostponed: "yes" })] } : { event: null });
   assert.equal(calls, 2);
   assert.equal(s.games[0].x, "rain");
 });
@@ -48,7 +57,7 @@ test("경기 시작 전에는 조회하지 않고, 시작 뒤 30분마다 조회
   const s = season(); s.games.shift();
   const asked = [], end = at("2027-03-26T21:50");
   for (let now = at("2027-03-26T14:07"); now <= at("2027-03-27T00:37"); now += 30 * 60000)
-    await update(s, now, async () => (asked.push(new Date(now + 9 * 36e5).toISOString().slice(11, 16)), { results: now > end ? [event("2027-03-26", "139822", "139824", "2", "7")] : [] }));
+    await update(s, now, async () => (asked.push(new Date(now + 9 * 36e5).toISOString().slice(11, 16)), { event: now > end ? [event("2027-03-26", "139822", "139824", "2", "7")] : [] }));
   assert.deepEqual(asked, ["18:37", "19:07", "19:37", "20:07", "20:37", "21:07", "21:37", "22:07"]);
   assert.equal(s.games[0].k, 7);
 });
