@@ -1,0 +1,4 @@
+{"harness": "1.1", "name":"갸 이겼당가?","prompt":"기아 야구 경기 결과를 왼쪽 갸당이와 큰 점수, 사투리 멘션으로 보여 주고, 개막 전에는 D-day, 다음 경기도 보여 주는 위젯",
+"look":{"level":4,"style":"Tiger and scoreboard","idea":"The tiger shows if Kia won today","hero":"Result or days left","verdict":"Won today","archetype":"number","palette":"red, black or yellow ground, one ink","type":"rounded"},
+"hosts":["raw.githubusercontent.com"],"location":false,"settings":[],"connector":null,
+"updates":[{"kind":"poll","origin":"inferred","minutes":30},{"kind":"clock","origin":"inferred","every":720}]}
