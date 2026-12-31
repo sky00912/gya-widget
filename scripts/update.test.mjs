@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { applyManual, dueGames, readEvent, searchPath, update, write } from "./update.mjs";
+import { applyManual, dueGames, nextCheck, readEvent, searchPath, update, write } from "./update.mjs";
 
 const text = readFileSync(new URL("../data/season.json", import.meta.url), "utf8");
 const season = () => ({ prevEnd: "2026-11-08", open: "2027-03-20", checked: "2027-03-20", games: [{ d: "2027-03-25", o: "NC", h: 1, v: "광주", s: "18:30" }, { d: "2027-03-26", o: "두산", h: 0, v: "잠실", s: "18:30" }] });
@@ -75,6 +75,20 @@ test("직접 입력", () => {
   applyManual(s, "2027-03-25", "rain"); assert.deepEqual(s.games[0], { d: "2027-03-25", o: "NC", h: 1, v: "광주", s: "18:30", x: "rain" });
   assert.throws(() => applyManual(s, "2027-03-25", "이김"));
   assert.throws(() => applyManual(s, "2027-01-01", "4:2"));
+});
+test("다음 확인: 경기 시작 30분 뒤부터 30분마다, 결과가 나오거나 6시간이 지나면 끝", () => {
+  const s = season(); s.games.shift();
+  const min = t => { const n = nextCheck(s, at(t)); return n === null ? null : n / 60; };
+  assert.equal(min("2027-03-26T08:00"), null);
+  assert.equal(min("2027-03-26T11:30"), 450);
+  assert.equal(min("2027-03-26T18:30"), 30);
+  assert.equal(min("2027-03-26T18:59"), 1);
+  assert.equal(min("2027-03-26T19:00"), 30);
+  assert.equal(min("2027-03-26T21:10"), 20);
+  assert.equal(min("2027-03-27T00:29"), 1);
+  assert.equal(min("2027-03-27T00:30"), null);
+  s.games[0].x = "rain";
+  assert.equal(min("2027-03-26T19:00"), null);
 });
 test("14일마다 확인 날짜를 남긴다", async () => {
   const s = season(); s.games = [];

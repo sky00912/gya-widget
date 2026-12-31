@@ -1,9 +1,10 @@
 name: 경기 결과 받기
 
 on:
-  schedule: # UTC 기준. 한국 시간 14:07 부터 다음 날 00:37 까지 30분마다, 그리고 아침 07:07
-    - cron: "7,37 5-15 * * *"
-    - cron: "7 22 * * *"
+  # 깃허브가 예약을 자주 건너뛰어 넉넉히 깨운다. 한 번만 깨어나도 watch.sh 가 경기가 끝날 때까지 이어 간다.
+  schedule: # UTC 기준. 한국 시간 09:03 ~ 23:43 은 20분마다, 밤과 아침에는 1시간마다
+    - cron: "3,23,43 0-14 * * *"
+    - cron: "13 15-23 * * *"
   workflow_dispatch:
     inputs:
       date:
@@ -15,23 +16,19 @@ on:
 
 permissions:
   contents: write
+  actions: write # 다음 실행을 직접 부를 때 쓴다
 
 concurrency:
-  group: update
+  group: ${{ inputs.result && 'manual' || 'update' }} # 직접 넣기는 기다리지 않는다
 
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
-      - run: node scripts/update.mjs
+      - run: bash scripts/watch.sh
         env:
           DATE: ${{ inputs.date }}
           RESULT: ${{ inputs.result }}
-      - run: |
-          git diff --quiet && exit 0
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "경기 결과 업데이트"
-          git push
+          GH_TOKEN: ${{ github.token }}

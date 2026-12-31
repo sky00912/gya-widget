@@ -1,4 +1,4 @@
-// 기아 경기 결과 수집기. 30분마다 실행된다. data/season.json 의 일정을 먼저 보고,
+// 기아 경기 결과 수집기. watch.sh 가 30분마다 부른다. data/season.json 의 일정을 먼저 보고,
 // 경기가 시작된 뒤에만 결과를 조회한다. 결과가 채워지면 그 경기는 더 조회하지 않는다.
 // 경기마다 팀 이름과 날짜로 1번, 결과가 없고 늦은 시각이면 그날 경기 목록으로 1번 더 조회한다.
 // 팀별 최근 경기(eventslast)는 며칠 늦게 바뀌어서 쓰지 않는다.
@@ -18,6 +18,14 @@ const dayOf = e => (e.strTimestamp ? kst(Date.parse(e.strTimestamp + "Z")).slice
 export function dueGames(season, now) {
   const clock = kst(now), today = clock.slice(0, 10), time = clock.slice(11, 16), yesterday = kst(now - 864e5).slice(0, 10);
   return season.games.filter(g => g.k === undefined && !g.x && ((g.d === today && time >= g.s) || (g.d === yesterday && time < "12:00")));
+}
+
+// 다음에 확인할 때까지 남은 초. 10시간 안에 시작하거나 시작한 지 6시간이 안 된 경기만 기다린다. 없으면 null
+export function nextCheck(season, now) {
+  const half = 30 * 60e3, times = season.games.filter(g => g.k === undefined && !g.x).map(g => Date.parse(`${g.d}T${g.s}:00+09:00`))
+    .filter(start => start - now <= 10 * 3600e3 && now - start < 6 * 3600e3)
+    .map(start => start + half * Math.max(1, Math.floor((now - start) / half) + 1));
+  return times.length ? Math.ceil((Math.min(...times) - now) / 1000) : null;
 }
 
 export const searchPath = g => `searchevents.php?e=${(g.h ? ["KIA", g.o] : [g.o, "KIA"]).map(t => NAMES[t]).join("_vs_")}&d=${g.d}`;
@@ -78,6 +86,7 @@ async function fetchJson(url) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const file = new URL("../data/season.json", import.meta.url), before = readFileSync(file, "utf8"), season = JSON.parse(before);
+  if (process.argv[2] === "--next") { console.log(nextCheck(season, Date.now()) ?? ""); process.exit(); }
   if (process.env.RESULT) applyManual(season, process.env.DATE, process.env.RESULT.trim());
   else console.log("조회", await update(season, Date.now(), fetchJson), "번");
   const after = write(season);
